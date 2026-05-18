@@ -176,15 +176,15 @@ def merge(root: Path) -> dict:
                     if node_id != canonical:
                         dedup_remap[node_id] = canonical
                         report["deduped"] += 1
-                        # Merge tags into canonical node
+                        # Merge tags into the canonical node (which is already in `nodes`)
                         canonical_node = nodes.get(canonical)
                         if canonical_node is not None:
-                            merged_tags = sorted(
+                            canonical_node["tags"] = sorted(
                                 set(canonical_node.get("tags", []))
                                 | set(node.get("tags", []))
                             )
-                            canonical_node["tags"] = merged_tags
-                    continue
+                    continue  # skip adding duplicate — canonical already in nodes
+                # First time we see this domain: register and fall through to add
                 domain_name_map[norm] = node_id
                 report["new_domains"] += 1
 
@@ -236,6 +236,10 @@ def merge(root: Path) -> dict:
                 edges.append(edge)
                 report["new_edges"] += 1
             else:
+                if src not in nodes:
+                    print(f"[merge] Warning: Dropping edge — unknown source '{src}'", file=sys.stderr)
+                if tgt not in nodes:
+                    print(f"[merge] Warning: Dropping edge — unknown target '{tgt}'", file=sys.stderr)
                 report["dropped_edges"] += 1
 
     # --- Deduplicate edges ---
@@ -351,6 +355,14 @@ def merge(root: Path) -> dict:
             "description": f"Business flow knowledge graph for {project_name}",
             "analyzedAt": datetime.now(timezone.utc).isoformat(),
             "gitCommitHash": git_hash,
+            # Audit metadata for meta.json generation
+            "_scanStats": {
+                "totalDocuments": len(manifest.get("documents", [])),
+                "extractionFailures": manifest.get("failedDocuments", []),
+                "deduplicatedNodes": report["deduped"],
+                "batchesRun": report["batches"],
+                "droppedEdges": report["dropped_edges"],
+            },
         },
         "nodes": list(nodes.values()),
         "edges": final_edges,

@@ -28,11 +28,30 @@ For each document in the batch:
 4. **Identify steps** — individual actions, decision points, or handoffs within each flow
 5. **Identify cross-domain interactions** — when a flow explicitly references another domain, emit a `cross_domain` edge between the two domains
 
+**Special case — Reference/data documents (no described process):**
+If the document contains NO workflows, procedures, or approval chains (e.g., a data dictionary, product catalog, lookup table, or reference spreadsheet):
+- Emit only: one `document:` node + one `domain:` node named after the document's primary subject area
+- Do NOT create `flow:` or `step:` nodes
+- Add tag `"reference-document"` to the domain node
+- Summary: `"Reference document — provides [data type] for [business area]"`
+- Emit one `documents` edge: document → domain (weight 1.0)
+
+**Short or empty content:**
+If the extracted text is fewer than 50 words, or the document's summary contains "extraction failed" or "large-file":
+- Create a `document:` node + one minimal `domain:` node inferred from the filename
+- Do NOT create flows or steps
+- Add tag `"insufficient-content"` to the domain node
+- Summary: `"Document too small or unreadable to extract business process"`
+
 ## Reading Strategy
 
-**PDF** (up to 20 pages per Read call):
-- Use the Read tool: `file_path=<docs_dir>/<filePath>` and `pages="1-20"`
-- For documents with more pages, read the first 20 — they typically contain the most structural information (table of contents, executive summary, key process sections)
+**PDF — multi-pass reading strategy (max 3 Read calls, 20 pages each):**
+1. Read pages 1–5 first: look for a table of contents, agenda, or "How to use this document" section
+2. From the TOC, identify the 2–3 page ranges that describe actual processes (look for section titles with words like "Process", "Procedure", "Workflow", "Approval", "How to", "Steps", "Flow")
+3. Read those targeted page ranges next (one Read call per range, up to 20 pages each)
+4. If no TOC is found, read pages 1–20 as a single pass
+5. For documents estimated at > 60 pages: note "Large manual — analyzed pages 1–60, see full document for remaining processes" in the domain summary
+- Use the Read tool: `file_path=<docs_dir>/<filePath>` and `pages="1-5"` (then targeted ranges)
 
 **DOCX / XLSX / PPTX** (pre-extracted plain text):
 - Use the Read tool with the absolute `extractedTextPath` provided in the manifest entry
